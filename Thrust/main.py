@@ -2,10 +2,30 @@ import cv2
 import serial
 import time
 
-# ---------- SERIAL ----------
-# Windows: 'COM3'
-# Linux/Mac: '/dev/ttyACM0' or '/dev/ttyUSB0'
-ser = serial.Serial('/dev/tty.usbmodem1101', 9600)
+from serial.tools import list_ports
+
+
+def choose_port():
+    ports = [p for p in list_ports.comports()
+             if p.device.lower().startswith(("/dev/cu.usb", "/dev/cu.wch", "/dev/cu.slab"))]
+    if not ports:
+        raise SystemExit("No Arduino USB port found. Plug in the board with a data cable and run again.")
+    if len(ports) == 1 and "arduino" in str(ports[0]).lower():
+        return ports[0].device
+    print("Select the USB port for your Arduino:")
+    for number, port in enumerate(ports, 1):
+        print(f"  {number}. {port.device} ({port.description})")
+    selection = input("Port number (Enter to cancel): ").strip()
+    if not selection.isdecimal() or not 1 <= int(selection) <= len(ports):
+        raise SystemExit("No port selected.")
+    return ports[int(selection) - 1].device
+
+
+port = choose_port()
+try:
+    ser = serial.Serial(port, 9600, write_timeout=2)
+except serial.SerialException as error:
+    raise SystemExit(f"Could not open {port}. Close Arduino Serial Monitor and try again. {error}")
 time.sleep(2)  # allow Arduino reset
 
 # ---------- CAMERA ----------
@@ -25,7 +45,7 @@ prev_tilt = 90
 while True:
     ret, frame = cap.read()
     if not ret:
-        break
+        raise SystemExit("No camera frame. Allow camera access for Terminal in System Settings and run again.")
 
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     faces = face_cascade.detectMultiScale(gray, 1.3, 5)
